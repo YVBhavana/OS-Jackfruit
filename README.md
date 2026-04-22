@@ -5,71 +5,83 @@
 # Build, Load, and Run Instructions
 
 ```bash
-# Build
-cd boilerplate
+📌 Prerequisites
+Ubuntu/Linux system
+GCC, Make installed
+Root (sudo) access
+🖥️ Step 1: Setup (Terminal 0)
+cd OS-Jackfruit/boilerplate
+
+# Copy busybox utilities into container filesystem
+cp /usr/bin/busybox rootfs/bin/sleep
+cp /usr/bin/busybox rootfs/bin/sh
+
+# Build project
 make clean
 make
 
+# Copy test programs
+cp memory_hog rootfs/
+cp cpu_hog rootfs/
+cp io_pulse rootfs/
+
 # Load kernel module
+sudo rmmod monitor 2>/dev/null
 sudo insmod monitor.ko
 
-# Verify control device
-ls -l /dev/container_monitor
+# Verify module loaded
+sudo dmesg | tail -3
+⚙️ Step 2: Start Supervisor (Terminal 1)
+sudo ./engine supervisor rootfs
 
-# Start supervisor (Terminal 1)
-cd ~/OS-Jackfruit/OS-Jackfruit
-sudo ./boilerplate/engine supervisor ./rootfs-base
+⚠️ Keep this terminal running. It manages all containers.
 
-# Create per-container writable rootfs copies (Terminal 2)
-cd ~/OS-Jackfruit/OS-Jackfruit
-rm -rf rootfs-alpha rootfs-beta
-cp -a ./rootfs-base ./rootfs-alpha
-cp -a ./rootfs-base ./rootfs-beta
+🧪 Step 3: Run Containers (Terminal 2)
+▶️ Start Containers
+sudo ./engine start c1 rootfs "sleep 100"
+sudo ./engine start c2 rootfs "sleep 100"
+sudo ./engine ps
+📝 Logging Demo
+sudo rm -f logs/c3.log
+sudo ./engine start c3 rootfs "echo hello from container"
+sleep 1
+sudo ./engine logs c3
+⛔ Stop Container
+sudo ./engine stop c1
+sudo ./engine stop c1   # shows already stopped
+🧠 Memory Limit Test
+sudo rm -f logs/memtest.log
+sudo ./engine start memtest rootfs "/memory_hog 8 500" --soft-mib 30 --hard-mib 60
 
-# Start two containers
-sudo ./boilerplate/engine start alpha ./rootfs-alpha /bin/sh --soft-mib 48 --hard-mib 80
-sudo ./boilerplate/engine start beta ./rootfs-beta /bin/sh --soft-mib 64 --hard-mib 96
+# Wait 5 seconds
+sudo dmesg | grep container_monitor | tail -20
 
-# List tracked containers
-sudo ./boilerplate/engine ps
+sudo ./engine logs memtest
+⚡ CPU Scheduling Test
+sudo rm -f logs/cpu_hi.log logs/cpu_lo.log
 
-# Inspect logs
-sudo ./boilerplate/engine logs alpha
+sudo ./engine start cpu_hi rootfs "/cpu_hog 20" --nice -5
+sudo ./engine start cpu_lo rootfs "/cpu_hog 20" --nice 5
 
-# Memory monitoring demonstration
-cp boilerplate/memory_hog rootfs-alpha/
+sudo ./engine ps
 
-sudo ./boilerplate/engine start memwarn ./rootfs-alpha /memory_hog --soft-mib 10 --hard-mib 50
-sleep 5
-sudo dmesg | tail -20
+# Wait 25 seconds
+sudo ./engine logs cpu_hi
+sudo ./engine logs cpu_lo
+🧹 Stop Remaining Containers
+sudo ./engine stop c2
+sudo ./engine ps
+🛑 Step 4: Stop Supervisor
 
-sudo ./boilerplate/engine start memkill ./rootfs-alpha /memory_hog --soft-mib 10 --hard-mib 20
-sleep 5
-sudo dmesg | tail -20
+In Terminal 1:
 
-# Scheduling experiment
-cp boilerplate/cpu_hog rootfs-alpha/
-cp boilerplate/cpu_hog rootfs-beta/
+Ctrl + C
+🧹 Step 5: Cleanup
+ps aux | grep defunct   # check zombie processes
 
-sudo ./boilerplate/engine start cpu1 ./rootfs-alpha /cpu_hog --nice 0
-sudo ./boilerplate/engine start cpu2 ./rootfs-beta /cpu_hog --nice 10
+sudo rmmod monitor      # unload kernel module
 
-sudo ./boilerplate/engine ps
-
-# Stop containers
-sudo ./boilerplate/engine stop alpha
-sudo ./boilerplate/engine stop beta
-
-# Stop supervisor and inspect kernel logs
-sudo pkill engine
-sudo dmesg | tail
-
-# Unload module
-cd boilerplate
-sudo rmmod monitor
-```
-
----
+sudo dmesg | tail -3    # verify unload
 
 # Engineering Analysis
 
